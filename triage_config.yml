@@ -1,0 +1,35 @@
+# =============================================================================
+# Triage Configuration for CodeQL Alert Processing
+# =============================================================================
+# This config controls how the triage script processes and reports alerts.
+# =============================================================================
+
+# ---------------------------------------------------------------------------
+# Severity Mapping
+# ---------------------------------------------------------------------------
+# Maps CodeQL alert severity levels to human-readable priority labels.
+severity_mapping:
+  error: "Critical"
+  warning: "High"
+  note: "Low"
+
+# ---------------------------------------------------------------------------
+# Allowlist — Rule IDs to Suppress
+# ---------------------------------------------------------------------------
+# Alerts matching these rule IDs will be excluded from the triage summary.
+# Useful for known false positives or accepted risks.
+allowlist: []
+  # - "js/example-false-positive"
+  # - "py/accepted-risk-rule"
+
+# ---------------------------------------------------------------------------
+# Ignore Paths
+# ---------------------------------------------------------------------------
+# Glob patterns for file paths to exclude from the triage report.
+# Alerts in these paths are silently dropped.
+ignore_paths:
+  - "node_modules/**"
+  - "vendor/**"
+  - ".venv/**"
+  - "dist/**"
+  - "build/**"

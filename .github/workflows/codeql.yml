@@ -1,0 +1,100 @@
+# =============================================================================
+# CodeQL Analysis & Triage Workflow
+# =============================================================================
+# Runs CodeQL static analysis on every PR and push to main.
+# After analysis, triages alerts and posts a summary comment on PRs.
+# =============================================================================
+
+name: "CodeQL Analysis & Triage"
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Job 1: CodeQL Analysis
+  # ---------------------------------------------------------------------------
+  analyze:
+    name: CodeQL Analysis (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ["javascript-typescript", "python"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+          # Use the default query suite plus security-extended queries
+          queries: security-extended
+
+      - name: Autobuild
+        uses: github/codeql-action/autobuild@v3
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:${{ matrix.language }}"
+          # Upload SARIF results for GitHub Security tab and PR annotations
+          upload: always
+
+  # ---------------------------------------------------------------------------
+  # Job 2: Triage & PR Comment (only on pull requests)
+  # ---------------------------------------------------------------------------
+  triage:
+    name: Triage CodeQL Alerts
+    runs-on: ubuntu-latest
+    needs: analyze
+    if: github.event_name == 'pull_request'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run triage script
+        id: triage
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          python scripts/triage_codeql.py > triage_output.md
+          echo "comment_body<<EOF" >> "$GITHUB_OUTPUT"
+          cat triage_output.md >> "$GITHUB_OUTPUT"
+          echo "EOF" >> "$GITHUB_OUTPUT"
+
+      - name: Upload triage summary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: codeql-triage-summary
+          path: artifacts/codeql_summary.md
+
+      - name: Post PR comment
+        uses: peter-evans/create-or-update-comment@v4
+        with:
+          issue-number: ${{ github.event.pull_request.number }}
+          body: ${{ steps.triage.outputs.comment_body }}
